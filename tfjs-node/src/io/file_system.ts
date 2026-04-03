@@ -17,6 +17,7 @@
 
 import * as tf from '@tensorflow/tfjs';
 import * as fs from 'fs';
+import * as path from 'path';
 import {dirname, join, resolve} from 'path';
 import {promisify} from 'util';
 import {toArrayBuffer} from './io_utils';
@@ -183,13 +184,17 @@ export class NodeFileSystem implements tf.io.IOHandler {
 
   private async loadWeights(
       weightsManifest: tf.io.WeightsManifestConfig,
-      path: string): Promise<[tf.io.WeightsManifestEntry[], ArrayBuffer]> {
-    const dirName = dirname(path);
+      filePath: string): Promise<[tf.io.WeightsManifestEntry[], ArrayBuffer]> {
+    const dirName = dirname(filePath);
+    const resolvedDirName = resolve(dirName);
     const buffers: Buffer[] = [];
     const weightSpecs: tf.io.WeightsManifestEntry[] = [];
     for (const group of weightsManifest) {
-      for (const path of group.paths) {
-        const weightFilePath = join(dirName, path);
+      for (const manifestPath of group.paths) {
+        const weightFilePath = resolve(dirName, manifestPath);
+        if (!weightFilePath.startsWith(resolvedDirName + path.sep) && weightFilePath !== resolvedDirName) {
+            throw new Error(`Path traversal detected: weight file path ${manifestPath} must be within the model directory.`);
+        }
         const buffer = await readFile(weightFilePath)
                            .catch(doesNotExistHandler('Weight file'));
         buffers.push(buffer);
